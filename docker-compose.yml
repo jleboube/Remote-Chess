@@ -1,0 +1,9 @@
+services:
+  chess:
+    container_name: remote-chess
+    build: .
+    ports:
+      - "5432:5000"
+    environment:
+      - FLASK_ENV=production
+    restart: unless-stopped

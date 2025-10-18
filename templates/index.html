@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Remote Chess Game</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><i class="fa-solid fa-chess"></i> Remote Chess Game</h1>
+            <p>Play chess with friends anywhere in the world</p>
+            {% if oauth_enabled %}
+                <div style="margin-top: 1rem;">
+                    {% if user %}
+                        <span style="color: white; margin-right: 1rem;">
+                            {% if user.picture %}<img src="{{ user.picture }}" style="width: 24px; height: 24px; border-radius: 50%; vertical-align: middle; margin-right: 0.5rem;">{% endif %}
+                            {{ user.name }}
+                        </span>
+                        <a href="/stats" class="btn btn-primary" style="margin-right: 0.5rem;">
+                            <i class="fa-solid fa-chart-line"></i> My Stats
+                        </a>
+                        <a href="/logout" class="btn btn-secondary">
+                            <i class="fa-solid fa-sign-out-alt"></i> Logout
+                        </a>
+                    {% else %}
+                        <a href="/login" class="btn btn-primary">
+                            <i class="fa-brands fa-google"></i> Login with Google
+                        </a>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="game-wrapper">
+            <!-- Chess Board -->
+            <div class="board-section">
+                <div id="chessboard"></div>
+            </div>
+
+            <!-- Game Controls -->
+            <div class="controls-sidebar">
+                <!-- Game Mode -->
+                <div class="card">
+                    <h3>Game Mode</h3>
+                    <div class="space-y-3">
+                        <label>
+                            <input type="radio" name="gameMode" value="ai" checked>
+                            <span>vs Computer</span>
+                        </label>
+                        <label>
+                            <input type="radio" name="gameMode" value="multiplayer">
+                            <span>2 Player Local</span>
+                        </label>
+                        <label>
+                            <input type="radio" name="gameMode" value="remote">
+                            <span>2 Player Remote</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Remote Game Setup -->
+                <div class="card hidden" id="remoteSetupPanel">
+                    <h3>Remote Game</h3>
+                    <div id="remoteSetup" class="space-y-3">
+                        <p class="text-sm text-gray-600 mb-3">You will play as <strong>White</strong> (Player 1)</p>
+                        <button onclick="createRemoteGame()" class="btn btn-primary w-full">
+                            <i class="fa-solid fa-chess-king"></i>Start New Remote Game
+                        </button>
+                    </div>
+                    <div id="remoteWaiting" class="hidden space-y-3">
+                        <p class="text-sm font-semibold text-green-600 mb-2">Share this URL with your opponent:</p>
+                        <div class="flex gap-2">
+                            <input type="text" id="shareUrl" readonly onclick="this.select()">
+                            <button onclick="copyShareUrl()" class="btn btn-primary">
+                                <i class="fa-solid fa-copy"></i>
+                            </button>
+                        </div>
+                        <p class="text-xs text-gray-600">Your opponent will play as <strong>Black</strong> (Player 2)</p>
+                        <div id="opponentConnected" class="hidden">
+                            <p class="text-sm font-semibold text-blue-600 mt-2">Opponent connected! Game starting...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Actions -->
+                <div class="card">
+                    <h3>Actions</h3>
+                    <div class="space-y-2">
+                        <button id="completeMoveBtn" onclick="completeMyMove()" class="btn btn-primary w-full hidden">
+                            <i class="fa-solid fa-check"></i>Complete My Move
+                        </button>
+                        <button onclick="undoMove()" class="btn btn-secondary w-full">
+                            <i class="fa-solid fa-undo"></i>Undo Move
+                        </button>
+                        <button onclick="resetGame()" class="btn btn-secondary w-full">
+                            <i class="fa-solid fa-rotate-right"></i>New Game
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Game Status -->
+                <div class="card">
+                    <h3>Status</h3>
+                    <div class="text-center">
+                        <p class="mb-2"><strong>Turn:</strong> <span id="turn">White</span></p>
+                        <p id="checkStatus" class="text-red-600 font-bold hidden">Check!</p>
+                        <p id="pendingStatus" class="text-orange-600 font-semibold text-sm hidden mt-2">Move pending - click Complete to submit</p>
+                        <p id="gameOver" class="text-green-600 font-bold hidden"></p>
+                        <p id="gameOverMessage" class="text-blue-600 font-semibold text-sm hidden mt-2"></p>
+                    </div>
+                </div>
+
+                <!-- AI Difficulty -->
+                <div class="card" id="difficultyPanel">
+                    <h3>Difficulty</h3>
+                    <select id="difficulty">
+                        <option value="1">Beginner</option>
+                        <option value="2" selected>Easy</option>
+                        <option value="3">Medium</option>
+                        <option value="4">Hard</option>
+                        <option value="5">Expert</option>
+                    </select>
+                </div>
+
+                <!-- Piece Theme -->
+                <div class="card">
+                    <h3>Piece Theme</h3>
+                    <select id="pieceTheme">
+                        <option value="classic" selected>Classic</option>
+                        <option value="bold">Bold</option>
+                        <option value="emoji">Emoji</option>
+                        <option value="medieval">Medieval</option>
+                        <option value="minimalist">Minimalist</option>
+                    </select>
+                </div>
+
+                <!-- Player Colors -->
+                <div class="card" id="colorPanel">
+                    <h3>You Play As</h3>
+                    <div class="flex gap-3">
+                        <button onclick="startNewGame('white')" class="btn btn-primary" style="flex: 1;">
+                            <i class="fa-solid fa-chess-king"></i>White
+                        </button>
+                        <button onclick="startNewGame('black')" class="btn btn-secondary" style="flex: 1;">
+                            <i class="fa-solid fa-chess-king"></i>Black
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Remote Player Info -->
+                <div class="card hidden" id="remotePlayerInfo">
+                    <h3>Your Color</h3>
+                    <div class="text-center">
+                        <div id="playerColorDisplay" style="font-size: 2rem; font-weight: bold; margin-bottom: 0.5rem;"></div>
+                        <p class="text-sm text-gray-600">Auto-assigned for this game</p>
+                    </div>
+                </div>
+
+                <!-- Move History -->
+                <div class="card">
+                    <h3>Moves</h3>
+                    <div id="moveHistory"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script>
+        // Configuration
+        const BASE_URL = '{{ base_url }}' || window.location.origin;
+
+        let game = new Chess();
+        let playerColor = 'white';
+        let gameMode = 'ai';
+        let selectedSquare = null;
+        let aiDifficulty = 2;
+
+        // Remote game variables
+        let remoteGameId = null;
+        let isRemoteGame = false;
+        let pollInterval = null;
+        let lastMoveCount = 0;
+        let playerToken = null;
+        let pendingMove = null;
+
+        // Piece symbol themes
+        const pieceThemes = {
+            classic: {
+                'K': '♔', 'Q': '♕', 'R': '♖', 'B': '♗', 'N': '♘', 'P': '♙',
+                'k': '♚', 'q': '♛', 'r': '♜', 'b': '♝', 'n': '♞', 'p': '♟'
+            },
+            bold: {
+                'K': '🤴', 'Q': '👸', 'R': '🏰', 'B': '⛪', 'N': '🐴', 'P': '⚫',
+                'k': '🤴🏿', 'q': '👸🏿', 'r': '🏯', 'b': '🕌', 'n': '🐎', 'p': '⚪'
+            },
+            emoji: {
+                'K': '👑', 'Q': '💎', 'R': '🗼', 'B': '📿', 'N': '🦄', 'P': '🔵',
+                'k': '👑', 'q': '💎', 'r': '🗼', 'b': '📿', 'n': '🐴', 'p': '🔴'
+            },
+            medieval: {
+                'K': '⚔️', 'Q': '👸', 'R': '🏰', 'B': '🛡️', 'N': '🐴', 'P': '⛰️',
+                'k': '⚔️', 'q': '👸', 'r': '🏯', 'b': '🛡️', 'n': '🐎', 'p': '🌳'
+            },
+            minimalist: {
+                'K': 'K', 'Q': 'Q', 'R': 'R', 'B': 'B', 'N': 'N', 'P': 'P',
+                'k': 'k', 'q': 'q', 'r': 'r', 'b': 'b', 'n': 'n', 'p': 'p'
+            }
+        };
+
+        let currentTheme = localStorage.getItem('chess_piece_theme') || 'classic';
+        let pieces = pieceThemes[currentTheme];
+
+        // Get or create player token
+        function getPlayerToken() {
+            if (!playerToken) {
+                playerToken = localStorage.getItem('chess_player_token');
+                if (!playerToken) {
+                    if (crypto && crypto.randomUUID) {
+                        playerToken = crypto.randomUUID();
+                    } else {
+                        playerToken = Math.random().toString(36).substring(2) +
+                                      Math.random().toString(36).substring(2) +
+                                      Date.now().toString(36);
+                    }
+                    localStorage.setItem('chess_player_token', playerToken);
+                }
+            }
+            return playerToken;
+        }
+
+        // Remote game functions
+        async function createRemoteGame() {
+            try {
+                const response = await fetch('/api/chess/create', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({player_token: getPlayerToken()})
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    remoteGameId = data.game_id;
+                    playerColor = 'white';
+                    isRemoteGame = true;
+
+                    const shareUrl = `${BASE_URL}/?game_id=${remoteGameId}`;
+                    document.getElementById('shareUrl').value = shareUrl;
+                    document.getElementById('remoteSetup').classList.add('hidden');
+                    document.getElementById('remoteWaiting').classList.remove('hidden');
+
+                    document.getElementById('colorPanel').classList.add('hidden');
+                    document.getElementById('difficultyPanel').classList.add('hidden');
+                    document.getElementById('remotePlayerInfo').classList.remove('hidden');
+                    document.getElementById('playerColorDisplay').textContent = 'White';
+                    document.getElementById('playerColorDisplay').style.color = '#000';
+
+                    startPolling();
+                    resetGame();
+                    initBoard();
+                }
+            } catch (error) {
+                console.error('Error creating remote game:', error);
+                alert('Failed to create remote game. Please try again.');
+            }
+        }
+
+        async function joinRemoteGame(gameId) {
+            try {
+                const response = await fetch(`/api/chess/game/${gameId}?player_token=${getPlayerToken()}`);
+                const data = await response.json();
+
+                if (data.success) {
+                    remoteGameId = gameId;
+                    isRemoteGame = true;
+                    playerColor = data.player_color;
+
+                    game.load(data.fen);
+                    lastMoveCount = data.moves.length;
+
+                    // Rebuild move history
+                    document.getElementById('moveHistory').innerHTML = '';
+                    for (let i = 0; i < data.moves.length; i++) {
+                        const moveNum = Math.floor(i / 2) + 1;
+                        const isWhiteMove = i % 2 === 0;
+                        const moveText = isWhiteMove ? `${moveNum}. ${data.moves[i]}` : data.moves[i];
+
+                        const history = document.getElementById('moveHistory');
+                        if (isWhiteMove) {
+                            const div = document.createElement('div');
+                            div.textContent = moveText;
+                            history.appendChild(div);
+                        } else {
+                            const lastDiv = history.lastElementChild;
+                            if (lastDiv) lastDiv.textContent += ` ${moveText}`;
+                        }
+                    }
+
+                    document.getElementById('colorPanel').classList.add('hidden');
+                    document.getElementById('difficultyPanel').classList.add('hidden');
+                    document.getElementById('remotePlayerInfo').classList.remove('hidden');
+                    document.getElementById('playerColorDisplay').textContent =
+                        playerColor.charAt(0).toUpperCase() + playerColor.slice(1);
+                    document.getElementById('playerColorDisplay').style.color =
+                        playerColor === 'white' ? '#000' : '#fff';
+
+                    initBoard();
+                    document.getElementById('remoteSetupPanel').classList.add('hidden');
+                    startPolling();
+                }
+            } catch (error) {
+                console.error('Error joining remote game:', error);
+                alert('Error joining game. Please check console for details.');
+            }
+        }
+
+        async function pollGameState() {
+            if (!isRemoteGame || !remoteGameId) return;
+
+            try {
+                const response = await fetch(`/api/chess/game/${remoteGameId}?player_token=${getPlayerToken()}`);
+                const data = await response.json();
+
+                if (data.success) {
+                    if (data.players_connected) {
+                        const connectedEl = document.getElementById('opponentConnected');
+                        if (connectedEl && connectedEl.classList.contains('hidden')) {
+                            connectedEl.classList.remove('hidden');
+                        }
+                    }
+
+                    if (data.moves.length > lastMoveCount) {
+                        game.load(data.fen);
+
+                        // Rebuild move history
+                        document.getElementById('moveHistory').innerHTML = '';
+                        for (let i = 0; i < data.moves.length; i++) {
+                            const moveNum = Math.floor(i / 2) + 1;
+                            const isWhiteMove = i % 2 === 0;
+                            const moveText = isWhiteMove ? `${moveNum}. ${data.moves[i]}` : data.moves[i];
+
+                            const history = document.getElementById('moveHistory');
+                            if (isWhiteMove) {
+                                const div = document.createElement('div');
+                                div.textContent = moveText;
+                                history.appendChild(div);
+                            } else {
+                                const lastDiv = history.lastElementChild;
+                                if (lastDiv) lastDiv.textContent += ` ${moveText}`;
+                            }
+                        }
+                        document.getElementById('moveHistory').scrollTop =
+                            document.getElementById('moveHistory').scrollHeight;
+
+                        lastMoveCount = data.moves.length;
+                        updateBoard();
+                    }
+
+                    // Check for game over status
+                    if (data.game_over) {
+                        stopPolling();
+                        // Make sure the game over message is displayed for both players
+                        updateBoard();
+                    }
+                }
+            } catch (error) {
+                console.error('Error polling game state:', error);
+            }
+        }
+
+        function startPolling() {
+            if (pollInterval) clearInterval(pollInterval);
+            pollInterval = setInterval(pollGameState, 2000);
+        }
+
+        function stopPolling() {
+            if (pollInterval) {
+                clearInterval(pollInterval);
+                pollInterval = null;
+            }
+        }
+
+        async function submitRemoteMove(move) {
+            if (!isRemoteGame || !remoteGameId) return;
+
+            try {
+                const response = await fetch(`/api/chess/game/${remoteGameId}/move`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        player_token: getPlayerToken(),
+                        fen: game.fen(),
+                        turn: game.turn(),
+                        move: move.san,
+                        game_over: game.game_over(),
+                        result: game.game_over() ? getGameResult() : null
+                    })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    lastMoveCount++;
+                    pendingMove = null;
+                    document.getElementById('completeMoveBtn').classList.add('hidden');
+                    document.getElementById('pendingStatus').classList.add('hidden');
+                }
+            } catch (error) {
+                console.error('Error submitting move:', error);
+            }
+        }
+
+        function completeMyMove() {
+            if (!pendingMove) return;
+            submitRemoteMove(pendingMove);
+        }
+
+        function getGameResult() {
+            if (game.in_checkmate()) {
+                return `Checkmate! ${game.turn() === 'w' ? 'Black' : 'White'} wins!`;
+            } else if (game.in_draw()) {
+                return 'Draw!';
+            } else if (game.in_stalemate()) {
+                return 'Stalemate!';
+            } else if (game.in_threefold_repetition()) {
+                return 'Draw by repetition!';
+            }
+            return 'Game over!';
+        }
+
+        function copyShareUrl() {
+            const urlInput = document.getElementById('shareUrl');
+            urlInput.select();
+            urlInput.setSelectionRange(0, 99999);
+
+            try {
+                document.execCommand('copy');
+                const btn = event.target.closest('button');
+                const originalHTML = btn.innerHTML;
+                btn.innerHTML = '<i class="fa-solid fa-check"></i>';
+                setTimeout(() => btn.innerHTML = originalHTML, 2000);
+            } catch (err) {
+                console.error('Failed to copy URL:', err);
+            }
+        }
+
+        function initBoard() {
+            const board = document.getElementById('chessboard');
+            if (!board) return;
+            board.innerHTML = '';
+
+            const isFlipped = playerColor === 'black';
+
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const square = document.createElement('div');
+
+                    const actualCol = isFlipped ? 7 - col : col;
+                    const actualSquareRow = isFlipped ? row + 1 : 8 - row;
+                    const isLight = (row + col) % 2 === 0;
+                    const squareName = String.fromCharCode(97 + actualCol) + actualSquareRow;
+
+                    square.className = `square ${isLight ? 'light' : 'dark'}`;
+                    square.dataset.square = squareName;
+                    square.onclick = () => handleSquareClick(squareName);
+
+                    board.appendChild(square);
+                }
+            }
+            updateBoard();
+        }
+
+        function updateBoard() {
+            document.querySelectorAll('.square').forEach((square) => {
+                const squareName = square.dataset.square;
+                const piece = game.get(squareName);
+
+                square.innerHTML = '';
+                if (piece) {
+                    const pieceEl = document.createElement('div');
+                    pieceEl.className = 'piece';
+                    pieceEl.style.color = piece.color === 'w' ? '#fff' : '#000';
+                    pieceEl.style.textShadow = piece.color === 'w' ? '0 0 3px #000' : '0 0 3px #fff';
+                    const pieceSymbol = piece.color === 'w' ? pieces[piece.type.toUpperCase()] : pieces[piece.type];
+                    pieceEl.textContent = pieceSymbol;
+                    square.appendChild(pieceEl);
+                }
+            });
+
+            updateStatus();
+        }
+
+        function handleSquareClick(square) {
+            if (game.game_over()) return;
+
+            if (gameMode === 'ai' && game.turn() !== playerColor.charAt(0)) return;
+            if (isRemoteGame && game.turn() !== playerColor.charAt(0)) return;
+
+            document.querySelectorAll('.square').forEach(s => {
+                s.classList.remove('selected', 'highlight');
+            });
+
+            if (selectedSquare) {
+                const move = game.move({
+                    from: selectedSquare,
+                    to: square,
+                    promotion: 'q'
+                });
+
+                if (move) {
+                    updateBoard();
+                    addMoveToHistory(move);
+                    selectedSquare = null;
+
+                    if (isRemoteGame) {
+                        pendingMove = move;
+                        document.getElementById('completeMoveBtn').classList.remove('hidden');
+                        document.getElementById('pendingStatus').classList.remove('hidden');
+                    } else if (gameMode === 'ai' && !game.game_over()) {
+                        setTimeout(makeAIMove, 500);
+                    }
+                } else {
+                    selectedSquare = square;
+                    document.querySelector(`[data-square="${square}"]`).classList.add('selected');
+                    highlightLegalMoves(square);
+                }
+            } else {
+                const piece = game.get(square);
+                if (piece && piece.color === game.turn()) {
+                    selectedSquare = square;
+                    document.querySelector(`[data-square="${square}"]`).classList.add('selected');
+                    highlightLegalMoves(square);
+                }
+            }
+        }
+
+        function highlightLegalMoves(square) {
+            const moves = game.moves({ square, verbose: true });
+            moves.forEach(move => {
+                document.querySelector(`[data-square="${move.to}"]`).classList.add('highlight');
+            });
+        }
+
+        function makeAIMove() {
+            const moves = game.moves();
+            if (moves.length === 0) return;
+
+            let move;
+            const random = Math.random();
+
+            if (aiDifficulty === 1 || random < 0.3) {
+                move = moves[Math.floor(Math.random() * moves.length)];
+            } else {
+                const captures = game.moves({ verbose: true }).filter(m => m.captured);
+                const checks = game.moves({ verbose: true }).filter(m => {
+                    game.move(m);
+                    const inCheck = game.in_check();
+                    game.undo();
+                    return inCheck;
+                });
+
+                if (captures.length > 0 && random < 0.5 + (aiDifficulty * 0.1)) {
+                    move = captures[Math.floor(Math.random() * captures.length)].san;
+                } else if (checks.length > 0 && random < 0.3 + (aiDifficulty * 0.1)) {
+                    move = checks[Math.floor(Math.random() * checks.length)].san;
+                } else {
+                    move = moves[Math.floor(Math.random() * moves.length)];
+                }
+            }
+
+            const result = game.move(move);
+            if (result) {
+                updateBoard();
+                addMoveToHistory(result);
+            }
+        }
+
+        function updateStatus() {
+            const currentTurn = game.turn() === 'w' ? 'White' : 'Black';
+            document.getElementById('turn').textContent = currentTurn;
+
+            if (isRemoteGame) {
+                const isMyTurn = game.turn() === playerColor.charAt(0);
+                const turnEl = document.getElementById('turn');
+                turnEl.style.color = isMyTurn ? '#16a34a' : '#6b7280';
+                turnEl.style.fontWeight = isMyTurn ? 'bold' : 'normal';
+            }
+
+            document.getElementById('checkStatus').classList.toggle('hidden', !game.in_check());
+
+            const gameOverEl = document.getElementById('gameOver');
+            const gameOverMessageEl = document.getElementById('gameOverMessage');
+
+            if (game.game_over()) {
+                if (game.in_checkmate()) {
+                    gameOverEl.textContent = `Checkmate! ${game.turn() === 'w' ? 'Black' : 'White'} wins!`;
+                } else if (game.in_draw()) {
+                    gameOverEl.textContent = 'Draw!';
+                } else if (game.in_stalemate()) {
+                    gameOverEl.textContent = 'Stalemate!';
+                } else if (game.in_threefold_repetition()) {
+                    gameOverEl.textContent = 'Draw by repetition!';
+                } else {
+                    gameOverEl.textContent = 'Game over!';
+                }
+                gameOverEl.classList.remove('hidden');
+
+                // Show additional message for remote games
+                if (isRemoteGame) {
+                    gameOverMessageEl.textContent = 'Game complete! To play again, start a new remote game.';
+                    gameOverMessageEl.classList.remove('hidden');
+                } else {
+                    gameOverMessageEl.classList.add('hidden');
+                }
+            } else {
+                gameOverEl.classList.add('hidden');
+                gameOverMessageEl.classList.add('hidden');
+            }
+        }
+
+        function addMoveToHistory(move) {
+            const history = document.getElementById('moveHistory');
+            const moveNum = Math.floor(game.history().length / 2) + 1;
+            const moveText = game.turn() === 'b' ? `${moveNum}. ${move.san}` : `${move.san}`;
+
+            if (game.turn() === 'b') {
+                const div = document.createElement('div');
+                div.textContent = moveText;
+                history.appendChild(div);
+            } else {
+                const lastDiv = history.lastElementChild;
+                if (lastDiv) lastDiv.textContent += ` ${moveText}`;
+            }
+
+            history.scrollTop = history.scrollHeight;
+        }
+
+        function undoMove() {
+            if (isRemoteGame && pendingMove) {
+                game.undo();
+                pendingMove = null;
+                document.getElementById('completeMoveBtn').classList.add('hidden');
+                document.getElementById('pendingStatus').classList.add('hidden');
+                updateBoard();
+                document.getElementById('moveHistory').innerHTML = '';
+                game.history({ verbose: true }).forEach(addMoveToHistory);
+                return;
+            }
+
+            if (!isRemoteGame) {
+                game.undo();
+                if (gameMode === 'ai') game.undo();
+                updateBoard();
+                document.getElementById('moveHistory').innerHTML = '';
+                game.history({ verbose: true }).forEach(addMoveToHistory);
+            }
+        }
+
+        function resetGame() {
+            game.reset();
+            selectedSquare = null;
+            document.getElementById('moveHistory').innerHTML = '';
+            updateBoard();
+        }
+
+        function startNewGame(color) {
+            playerColor = color;
+            resetGame();
+            if (color === 'black' && gameMode === 'ai') {
+                setTimeout(makeAIMove, 500);
+            }
+        }
+
+        // Event listeners
+        document.querySelectorAll('input[name="gameMode"]').forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                gameMode = e.target.value;
+
+                if (gameMode === 'remote') {
+                    document.getElementById('difficultyPanel').style.display = 'none';
+                    document.getElementById('colorPanel').classList.add('hidden');
+                    document.getElementById('remoteSetupPanel').classList.remove('hidden');
+                    document.getElementById('remotePlayerInfo').classList.add('hidden');
+                } else {
+                    document.getElementById('difficultyPanel').style.display = gameMode === 'ai' ? 'block' : 'none';
+                    document.getElementById('colorPanel').classList.remove('hidden');
+                    document.getElementById('remoteSetupPanel').classList.add('hidden');
+                    document.getElementById('remotePlayerInfo').classList.add('hidden');
+
+                    stopPolling();
+                    isRemoteGame = false;
+                    remoteGameId = null;
+                    pendingMove = null;
+                    document.getElementById('completeMoveBtn').classList.add('hidden');
+                    document.getElementById('pendingStatus').classList.add('hidden');
+                }
+
+                resetGame();
+            });
+        });
+
+        document.getElementById('difficulty').addEventListener('change', (e) => {
+            aiDifficulty = parseInt(e.target.value);
+        });
+
+        document.getElementById('pieceTheme').addEventListener('change', (e) => {
+            currentTheme = e.target.value;
+            pieces = pieceThemes[currentTheme];
+            localStorage.setItem('chess_piece_theme', currentTheme);
+            updateBoard();  // Redraw board with new pieces
+        });
+
+        // Initialize
+        document.getElementById('pieceTheme').value = currentTheme;  // Set saved theme
+        initBoard();
+
+        // Check if joining an existing game via URL parameter
+        const urlParams = new URLSearchParams(window.location.search);
+        const gameIdParam = urlParams.get('game_id');
+        if (gameIdParam) {
+            document.querySelector('input[name="gameMode"][value="remote"]').checked = true;
+            gameMode = 'remote';
+            document.getElementById('difficultyPanel').style.display = 'none';
+            joinRemoteGame(gameIdParam);
+        }
+    </script>
+</body>
+</html>

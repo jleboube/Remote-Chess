@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Chess Stats</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .stats-container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        .stat-card {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+        .stat-value {
+            font-size: 3rem;
+            font-weight: bold;
+            margin: 0.5rem 0;
+        }
+        .stat-label {
+            color: #6b7280;
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .wins { color: #10b981; }
+        .losses { color: #ef4444; }
+        .draws { color: #f59e0b; }
+        .total { color: #6366f1; }
+
+        .recent-games {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .game-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .game-row:last-child {
+            border-bottom: none;
+        }
+        .user-header {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .user-picture {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><i class="fa-solid fa-chart-line"></i> My Chess Statistics</h1>
+            <p>Track your remote chess performance</p>
+        </div>
+
+        <div class="stats-container">
+            <div class="user-header card" style="background: white; padding: 1.5rem;">
+                {% if user.picture %}
+                <img src="{{ user.picture }}" alt="{{ user.name }}" class="user-picture">
+                {% endif %}
+                <div>
+                    <h2 style="margin: 0;">{{ user.name }}</h2>
+                    <p style="color: #6b7280; margin: 0.25rem 0;">{{ user.email }}</p>
+                </div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Total Games</div>
+                    <div class="stat-value total">{{ stats.total_games }}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Wins</div>
+                    <div class="stat-value wins">{{ stats.wins }}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Losses</div>
+                    <div class="stat-value losses">{{ stats.losses }}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Draws</div>
+                    <div class="stat-value draws">{{ stats.draws }}</div>
+                </div>
+            </div>
+
+            <div class="recent-games">
+                <h3 style="margin-top: 0;">Recent Games</h3>
+                {% if stats.recent_games %}
+                    {% for game in stats.recent_games %}
+                    <div class="game-row">
+                        <div>
+                            <span class="font-semibold"
+                                  style="color: {% if game[0] == 'win' %}#10b981{% elif game[0] == 'loss' %}#ef4444{% else %}#f59e0b{% endif %}">
+                                {{ game[0]|upper }}
+                            </span>
+                            <span style="color: #6b7280;"> as {{ game[1]|capitalize }}</span>
+                        </div>
+                        <div style="color: #6b7280; font-size: 0.875rem;">
+                            {{ game[2] }} moves • {{ game[3][:10] }}
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p style="color: #6b7280; text-align: center;">No games played yet. Start playing!</p>
+                {% endif %}
+            </div>
+
+            <div style="margin-top: 2rem; text-align: center;">
+                <a href="/" class="btn btn-primary">
+                    <i class="fa-solid fa-chess"></i> Back to Game
+                </a>
+                <a href="/logout" class="btn btn-secondary" style="margin-left: 0.5rem;">
+                    <i class="fa-solid fa-sign-out-alt"></i> Logout
+                </a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
